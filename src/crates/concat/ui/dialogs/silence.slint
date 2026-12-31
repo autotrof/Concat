@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Concat contributors
+
+import { Theme } from "../theme/theme.slint";
+import { Glyph } from "../icons.slint";
+import { ActionPair, Modal } from "../primitives/modal.slint";
+import { Rail } from "../inspector/controls.slint";
+
+export struct SilenceData {
+    open: bool,
+    threshold-db: float,
+    min-silence-ms: float,
+    padding-ms: float,
+    found-count: int,
+    removed-secs: float,
+    total-secs: float,
+    missing-peaks: bool,
+    status: string,
+    target-label: string,
+    preview-path: string,
+}
+
+export component SilenceDialog inherits Modal {
+    in property <SilenceData> data;
+
+    callback threshold-changed(value: float);
+    callback min-silence-changed(value: float);
+    callback padding-changed(value: float);
+    callback apply();
+    callback dismissed();
+
+    open: root.data.open;
+    title: "Remove Silence";
+    glyph: Glyph.waveform;
+    glyph-tint: Theme.accent;
+    surface-width: 440px;
+
+    closed => { root.dismissed(); }
+
+    changed open => {
+        if (root.open) {
+            keys.focus();
+        }
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.dismissed();
+                return accept;
+            }
+            if (event.text == Key.Return && root.data.found-count > 0) {
+                root.apply();
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 14px;
+
+            Text {
+                text: root.data.target-label + " · cuts quiet parts and closes gaps (one undo step).";
+                color: Theme.fg-muted;
+                font-size: Theme.fs-sm;
+                wrap: word-wrap;
+            }
+
+            // Mini visual timeline preview: accent = kept audio, red = removed silence.
+            Rectangle {
+                height: 22px;
+                border-radius: Theme.r-sm;
+                border-width: 1px;
+                border-color: Theme.line;
+                background: Theme.accent-soft;
+                clip: true;
+
+                if root.data.preview-path != "": Path {
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-x: 0;
+                    viewbox-y: 0;
+                    viewbox-width: 1000;
+                    viewbox-height: 100;
+                    fill: Theme.danger.with-alpha(0.65);
+                    commands: root.data.preview-path;
+                }
+            }
+
+            VerticalLayout {
+                spacing: 10px;
+
+                // Threshold (dB)
+                VerticalLayout {
+                    spacing: 4px;
+                    HorizontalLayout {
+                        Text {
+                            horizontal-stretch: 1;
+                            text: "Threshold";
+                            color: Theme.fg;
+                            font-size: Theme.fs;
+                        }
+                        Text {
+                            text: "\{Math.round(root.data.threshold-db)} dB";
+                            color: Theme.fg-muted;
+                            font-size: Theme.fs-sm;
+                        }
+                    }
+                    Rail {
+                        minimum: -60;
+                        maximum: -10;
+                        step: 1;
+                        default-value: -40;
+                        value: root.data.threshold-db;
+                        changed(v) => { root.threshold-changed(v); }
+                    }
+                }
+
+                // Min Silence Duration (ms)
+                VerticalLayout {
+                    spacing: 4px;
+                    HorizontalLayout {
+                        Text {
+                            horizontal-stretch: 1;
+                            text: "Minimum Silence Duration";
+                            color: Theme.fg;
+                            font-size: Theme.fs;
+                        }
+                        Text {
+                            text: "\{Math.round(root.data.min-silence-ms)} ms";
+                            color: Theme.fg-muted;
+                            font-size: Theme.fs-sm;
+                        }
+                    }
+                    Rail {
+                        minimum: 100;
+                        maximum: 3000;
+                        step: 50;
+                        default-value: 400;
+                        value: root.data.min-silence-ms;
+                        changed(v) => { root.min-silence-changed(v); }
+                    }
+                }
+
+                // Speech Padding (ms)
+                VerticalLayout {
+                    spacing: 4px;
+                    HorizontalLayout {
+                        Text {
+                            horizontal-stretch: 1;
+                            text: "Padding Around Speech";
+                            color: Theme.fg;
+                            font-size: Theme.fs;
+                        }
+                        Text {
+                            text: "\{Math.round(root.data.padding-ms)} ms";
+                            color: Theme.fg-muted;
+                            font-size: Theme.fs-sm;
+                        }
+                    }
+                    Rail {
+                        minimum: 0;
+                        maximum: 500;
+                        step: 10;
+                        default-value: 80;
+                        value: root.data.padding-ms;
+                        changed(v) => { root.padding-changed(v); }
+                    }
+                }
+            }
+
+            Rectangle {
+                border-radius: Theme.r-sm;
+                border-width: 1px;
+                border-color: Theme.line;
+                background: Theme.well;
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+
+                    Text {
+                        text: root.data.status;
+                        color: root.data.found-count > 0 ? Theme.fg : Theme.fg-muted;
+                        font-size: Theme.fs-sm;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            ActionPair {
+                cancel-label: "Cancel";
+                action-label: "Remove Silence";
+                action-glyph: Glyph.razor;
+                action-enabled: root.data.found-count > 0;
+                danger: root.data.found-count > 0;
+                cancel => { root.dismissed(); }
+                act => { root.apply(); }
+            }
+        }
+    }
+}

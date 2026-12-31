@@ -16,6 +16,7 @@
 
 pub mod account;
 pub mod captions;
+pub mod collage;
 pub mod export;
 pub mod media_bin;
 pub mod monitor;
@@ -24,10 +25,12 @@ pub mod project;
 pub mod relink;
 pub mod server_edit;
 pub mod settings;
+pub mod silence;
 pub mod sounds;
 pub mod speech;
 pub mod start;
 pub mod timeline;
+pub mod tracker;
 pub mod transcript;
 pub mod update;
 pub mod voiceover;

@@ -212,6 +212,9 @@ impl Studio {
                 self.transition_selected = None;
                 self.frame_selected(action == "fill");
             }
+            "video-collage" => self.open_collage(Some(id)),
+            "track-object" => self.open_tracker(Some(id)),
+            "remove-silence" => self.open_silence(Some(id)),
             // The menu opens the clip's Enhance in the inspector, where its
             // switch starts it and later turns it off and on again.
             "enhance" => {

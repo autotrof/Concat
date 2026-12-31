@@ -2593,6 +2593,85 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         state.confirm = None;
     }));
 
+    // ── remove silence ──
+    app.on_silence_threshold_changed(on_window!(|state, value: f32| {
+        state.silence.threshold_db = value.clamp(-60.0, -10.0);
+    }));
+    app.on_silence_min_changed(on_window!(|state, value: f32| {
+        state.silence.min_silence_ms = value.clamp(100.0, 3000.0);
+    }));
+    app.on_silence_padding_changed(on_window!(|state, value: f32| {
+        state.silence.padding_ms = value.clamp(0.0, 500.0);
+    }));
+    app.on_silence_apply(on_window!(|state| {
+        state.apply_silence();
+    }));
+    app.on_silence_dismissed(on_window!(|state| {
+        state.close_silence();
+    }));
+
+    // ── video collage ──
+    app.on_collage_preset_changed(on_window!(|state, index: i32| {
+        state.collage.preset = crate::panes::collage::CollagePreset::from_index(index);
+    }));
+    app.on_collage_rows_changed(on_window!(|state, rows: i32| {
+        state.collage.rows = rows.clamp(1, 4);
+    }));
+    app.on_collage_cols_changed(on_window!(|state, cols: i32| {
+        state.collage.cols = cols.clamp(1, 4);
+    }));
+    app.on_collage_gap_changed(on_window!(|state, value: f32| {
+        state.collage.gap_pct = value.clamp(0.0, 10.0);
+    }));
+    app.on_collage_margin_changed(on_window!(|state, value: f32| {
+        state.collage.margin_pct = value.clamp(0.0, 10.0);
+    }));
+    app.on_collage_roundness_changed(on_window!(|state, value: f32| {
+        state.collage.roundness_pct = value.clamp(0.0, 100.0);
+    }));
+    app.on_collage_fit_mode_changed(on_window!(|state, index: i32| {
+        state.collage.fit_mode = if index == 1 {
+            crate::panes::collage::CollageFit::Fit
+        } else {
+            crate::panes::collage::CollageFit::Fill
+        };
+    }));
+    app.on_collage_stack_toggled(on_window!(|state, on: bool| {
+        state.collage.stack_clips = on;
+    }));
+    app.on_collage_reset(on_window!(|state| {
+        state.reset_collage();
+    }));
+    app.on_collage_apply(on_window!(|state| {
+        state.apply_collage();
+    }));
+    app.on_collage_dismissed(on_window!(|state| {
+        state.close_collage();
+    }));
+
+    // ── track object ──
+    app.on_tracker_roi_changed(on_window!(|state, x: f32, y: f32, w: f32, h: f32| {
+        state.tracker.roi = crate::panes::tracker::TrackBox { x, y, w, h }.normalized();
+    }));
+    app.on_tracker_direction_changed(on_window!(|state, index: i32| {
+        state.tracker.direction = crate::panes::tracker::TrackDirection::from_index(index);
+    }));
+    app.on_tracker_target_changed(on_window!(|state, index: i32| {
+        let len = state.tracker.target_options.len();
+        if len > 0 {
+            state.tracker.target_index = (index.max(0) as usize).min(len - 1);
+        }
+    }));
+    app.on_tracker_maintain_offset_toggled(on_window!(|state, on: bool| {
+        state.tracker.maintain_offset = on;
+    }));
+    app.on_tracker_start(on_window!(|state| {
+        state.start_tracking();
+    }));
+    app.on_tracker_dismissed(on_window!(|state| {
+        state.close_tracker();
+    }));
+
     // ── a newer release ──
     app.on_update_later(on_window!(|state| {
         state.handle(Msg::Update(UpdateMsg::Later));
@@ -3190,6 +3269,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                             state.seek(at);
                         }
                         "delete" => state.delete_selected(),
+                        "remove-silence" => state.open_silence(None),
+                        "video-collage" => state.open_collage(None),
+                        "track-object" => state.open_tracker(None),
                         // The selected clips, as the tray's button splits, or
                         // everything under the playhead when none is.
                         "split" => {

@@ -1,0 +1,336 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Concat contributors
+
+import { Theme } from "../theme/theme.slint";
+import { Glyph } from "../icons.slint";
+import { Button, Modal } from "../primitives/modal.slint";
+import { SegmentedControl } from "../primitives/segmented-control.slint";
+import { Check, Rail } from "../inspector/controls.slint";
+
+export struct CollageSlotData {
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    index: int,
+    filled: bool,
+}
+
+export struct CollageData {
+    open: bool,
+    preset: int,
+    rows: int,
+    cols: int,
+    gap-pct: float,
+    margin-pct: float,
+    roundness-pct: float,
+    fit-mode: int,
+    stack-clips: bool,
+    aspect: float,
+    clip-count: int,
+    target-label: string,
+    slots: [CollageSlotData],
+}
+
+component PresetChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    callback clicked();
+
+    height: 26px;
+    border-radius: Theme.r-sm;
+    border-width: 1px;
+    border-color: root.selected ? Theme.accent : Theme.line;
+    background: root.selected ? Theme.accent-soft
+        : touch.has-hover ? Theme.field-hover
+        : Theme.field;
+
+    Text {
+        text: root.label;
+        color: root.selected ? Theme.fg : Theme.fg-muted;
+        font-size: Theme.fs-sm;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component CollageDialog inherits Modal {
+    in property <CollageData> data;
+
+    callback preset-changed(index: int);
+    callback rows-changed(rows: int);
+    callback cols-changed(cols: int);
+    callback gap-changed(value: float);
+    callback margin-changed(value: float);
+    callback roundness-changed(value: float);
+    callback fit-mode-changed(index: int);
+    callback stack-toggled(on: bool);
+    callback reset-collage();
+    callback apply();
+    callback dismissed();
+
+    open: root.data.open;
+    title: "Video Collage";
+    glyph: Glyph.mask-rectangle;
+    glyph-tint: Theme.accent;
+    surface-width: 500px;
+
+    closed => { root.dismissed(); }
+
+    changed open => {
+        if (root.open) {
+            keys.focus();
+        }
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.dismissed();
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                root.apply();
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+
+            Text {
+                text: root.data.target-label + " · arrange clips into a grid with spacing and rounded corners.";
+                color: Theme.fg-muted;
+                font-size: Theme.fs-sm;
+                wrap: word-wrap;
+            }
+
+            // Live canvas layout preview matching the sequence aspect ratio.
+            Rectangle {
+                height: 150px;
+                border-radius: Theme.r-sm;
+                border-width: 1px;
+                border-color: Theme.line;
+                background: Theme.well;
+
+                property <float> safe-aspect: Math.max(0.4, Math.min(2.6, root.data.aspect));
+                property <length> max-w: self.width - 20px;
+                property <length> max-h: self.height - 16px;
+                property <length> canvas-w: Math.min(self.max-w, self.max-h * self.safe-aspect);
+                property <length> canvas-h: self.canvas-w / self.safe-aspect;
+
+                canvas := Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: parent.canvas-w;
+                    height: parent.canvas-h;
+                    background: #0d0e11;
+                    border-width: 1px;
+                    border-color: Theme.line-strong;
+                    clip: true;
+
+                    for slot in root.data.slots: Rectangle {
+                        x: slot.x * canvas.width;
+                        y: slot.y * canvas.height;
+                        width: Math.max(2px, slot.w * canvas.width);
+                        height: Math.max(2px, slot.h * canvas.height);
+                        border-radius: (root.data.roundness-pct / 100.0) * Math.min(self.width, self.height) * 0.5;
+                        border-width: 1px;
+                        border-color: slot.filled ? Theme.accent : Theme.line-strong;
+                        background: slot.filled ? Theme.accent-soft : Theme.field;
+
+                        Text {
+                            text: "\{slot.index}";
+                            color: slot.filled ? Theme.fg : Theme.fg-dim;
+                            font-size: Theme.fs-sm;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            // Layout preset grid (3 x 3 buttons)
+            VerticalLayout {
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    PresetChip { horizontal-stretch: 1; label: "2 Side"; selected: root.data.preset == 0; clicked => { root.preset-changed(0); } }
+                    PresetChip { horizontal-stretch: 1; label: "2 Stack"; selected: root.data.preset == 1; clicked => { root.preset-changed(1); } }
+                    PresetChip { horizontal-stretch: 1; label: "3 Cols"; selected: root.data.preset == 2; clicked => { root.preset-changed(2); } }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    PresetChip { horizontal-stretch: 1; label: "3 Left Big"; selected: root.data.preset == 3; clicked => { root.preset-changed(3); } }
+                    PresetChip { horizontal-stretch: 1; label: "3 Top Big"; selected: root.data.preset == 4; clicked => { root.preset-changed(4); } }
+                    PresetChip { horizontal-stretch: 1; label: "2 × 2 Grid"; selected: root.data.preset == 5; clicked => { root.preset-changed(5); } }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    PresetChip { horizontal-stretch: 1; label: "3 × 2 Grid"; selected: root.data.preset == 6; clicked => { root.preset-changed(6); } }
+                    PresetChip { horizontal-stretch: 1; label: "3 × 3 Grid"; selected: root.data.preset == 7; clicked => { root.preset-changed(7); } }
+                    PresetChip { horizontal-stretch: 1; label: "Custom"; selected: root.data.preset == 8; clicked => { root.preset-changed(8); } }
+                }
+            }
+
+            // Custom rows / cols sliders when Custom preset is selected.
+            if root.data.preset == 8: HorizontalLayout {
+                spacing: 14px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    HorizontalLayout {
+                        Text { horizontal-stretch: 1; text: "Rows"; color: Theme.fg; font-size: Theme.fs-sm; }
+                        Text { text: "\{root.data.rows}"; color: Theme.fg-muted; font-size: Theme.fs-sm; }
+                    }
+                    Rail {
+                        minimum: 1;
+                        maximum: 4;
+                        step: 1;
+                        default-value: 2;
+                        value: root.data.rows;
+                        changed(v) => { root.rows-changed(Math.round(v)); }
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    HorizontalLayout {
+                        Text { horizontal-stretch: 1; text: "Columns"; color: Theme.fg; font-size: Theme.fs-sm; }
+                        Text { text: "\{root.data.cols}"; color: Theme.fg-muted; font-size: Theme.fs-sm; }
+                    }
+                    Rail {
+                        minimum: 1;
+                        maximum: 4;
+                        step: 1;
+                        default-value: 2;
+                        value: root.data.cols;
+                        changed(v) => { root.cols-changed(Math.round(v)); }
+                    }
+                }
+            }
+
+            // Sliders: Gap, Margin, Corner Rounding
+            VerticalLayout {
+                spacing: 8px;
+
+                VerticalLayout {
+                    spacing: 3px;
+                    HorizontalLayout {
+                        Text { horizontal-stretch: 1; text: "Tile Spacing (Gap)"; color: Theme.fg; font-size: Theme.fs; }
+                        Text { text: "\{Math.round(root.data.gap-pct * 10) / 10}%"; color: Theme.fg-muted; font-size: Theme.fs-sm; }
+                    }
+                    Rail {
+                        minimum: 0;
+                        maximum: 10;
+                        step: 0.5;
+                        default-value: 2;
+                        value: root.data.gap-pct;
+                        changed(v) => { root.gap-changed(v); }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 3px;
+                    HorizontalLayout {
+                        Text { horizontal-stretch: 1; text: "Outer Margin"; color: Theme.fg; font-size: Theme.fs; }
+                        Text { text: "\{Math.round(root.data.margin-pct * 10) / 10}%"; color: Theme.fg-muted; font-size: Theme.fs-sm; }
+                    }
+                    Rail {
+                        minimum: 0;
+                        maximum: 10;
+                        step: 0.5;
+                        default-value: 2;
+                        value: root.data.margin-pct;
+                        changed(v) => { root.margin-changed(v); }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 3px;
+                    HorizontalLayout {
+                        Text { horizontal-stretch: 1; text: "Corner Rounding"; color: Theme.fg; font-size: Theme.fs; }
+                        Text { text: "\{Math.round(root.data.roundness-pct)}%"; color: Theme.fg-muted; font-size: Theme.fs-sm; }
+                    }
+                    Rail {
+                        minimum: 0;
+                        maximum: 100;
+                        step: 2;
+                        default-value: 12;
+                        value: root.data.roundness-pct;
+                        changed(v) => { root.roundness-changed(v); }
+                    }
+                }
+            }
+
+            // Fit Mode + Stack Toggle
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "Scale";
+                        color: Theme.fg;
+                        font-size: Theme.fs;
+                        vertical-alignment: center;
+                    }
+                    SegmentedControl {
+                        width: 176px;
+                        options: ["Fill (Crop)", "Fit Whole"];
+                        current: root.data.fit-mode;
+                        changed(idx) => { root.fit-mode-changed(idx); }
+                    }
+                }
+
+                if root.data.clip-count > 1: HorizontalLayout {
+                    spacing: 6px;
+                    alignment: end;
+                    VerticalLayout {
+                        alignment: center;
+                        Check {
+                            checked: root.data.stack-clips;
+                            toggled(on) => { root.stack-toggled(on); }
+                        }
+                    }
+                    Text {
+                        text: "Stack on tracks";
+                        color: Theme.fg;
+                        font-size: Theme.fs-sm;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            // Footer buttons: Reset on left, Cancel + Apply on right
+            HorizontalLayout {
+                spacing: 8px;
+                Button {
+                    label: "Reset Layout";
+                    glyph: Glyph.reset;
+                    ghost: true;
+                    clicked => { root.reset-collage(); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Button {
+                    label: "Cancel";
+                    clicked => { root.dismissed(); }
+                }
+                Button {
+                    label: "Apply Collage";
+                    glyph: Glyph.check;
+                    primary: true;
+                    clicked => { root.apply(); }
+                }
+            }
+        }
+    }
+}

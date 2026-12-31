@@ -65,6 +65,7 @@ pub mod sounds;
 pub mod srt;
 pub mod stabilize;
 pub mod templates;
+pub use concat_vision::vittrack::{TrackRect, VitTracker};
 #[cfg(test)]
 mod test_doc;
 pub mod text_presets;

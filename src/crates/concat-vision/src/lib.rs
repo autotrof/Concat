@@ -65,6 +65,8 @@ pub mod segment;
 pub mod stabilize;
 pub mod store;
 pub mod strokes;
+#[cfg(feature = "infer")]
+pub mod vittrack;
 
 pub use apply::{Mapping, cut, highlight};
 #[cfg(feature = "infer")]
@@ -77,6 +79,8 @@ pub use mask::Mask;
 pub use models::ModelId;
 #[cfg(feature = "infer")]
 pub use segment::Segmenter;
+#[cfg(feature = "infer")]
+pub use vittrack::{TrackRect, VitTracker};
 pub use store::{MaskStore, mask_dir, region_dir};
 
 /// Masks are found this many times a second of source. Ten is where a

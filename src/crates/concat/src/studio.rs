@@ -1194,6 +1194,9 @@ pub struct Studio {
     pub export: crate::panes::export::ExportPane,
     pub settings: crate::panes::settings::SettingsPane,
     pub relink: crate::panes::relink::RelinkPane,
+    pub silence: crate::panes::silence::SilencePane,
+    pub collage: crate::panes::collage::CollagePane,
+    pub tracker: crate::panes::tracker::TrackerPane,
     /// The notice that part of the project cannot be shown, held back while
     /// the relink dialog the same open raised is up; raised when it closes.
     pub unread_pending: Option<String>,
@@ -1516,7 +1519,7 @@ pub struct Studio {
 /// The key a media item's art is kept under: the media id for its pictures
 /// and its default stream's waveform, and the id with the stream for the
 /// waveform of another stream a clip plays. Peaks and pending jobs share it.
-fn art_key(media_id: &str, stream: Option<u32>) -> String {
+pub(crate) fn art_key(media_id: &str, stream: Option<u32>) -> String {
     match stream {
         None => media_id.to_owned(),
         Some(index) => format!("{media_id}#{index}"),
@@ -3239,6 +3242,9 @@ impl Studio {
             export: Default::default(),
             settings: crate::panes::settings::SettingsPane::default(),
             relink: crate::panes::relink::RelinkPane::default(),
+            silence: crate::panes::silence::SilencePane::default(),
+            collage: crate::panes::collage::CollagePane::default(),
+            tracker: crate::panes::tracker::TrackerPane::default(),
             unread_pending: None,
             lost_look: None,
             confirm: None,

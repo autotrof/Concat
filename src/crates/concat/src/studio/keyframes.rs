@@ -2057,6 +2057,9 @@ impl Studio {
             |data| app.set_update(data),
         );
         app.set_confirm(self.confirm_data());
+        app.set_silence(self.silence.data(self));
+        app.set_collage(self.collage.data(self));
+        app.set_tracker(self.tracker.data());
 
         // The speech sheets, and the lists they choose from.
         let transcribers = installed(&self.settings.transcribers);
@@ -2376,6 +2379,22 @@ impl Studio {
                 "",
                 frameable,
             ));
+            rows.push(action(
+                "video-collage",
+                "Video Collage...".to_owned(),
+                Glyph::MaskRectangle,
+                "",
+                !locked,
+            ));
+            if kind == Kind::Video {
+                rows.push(action(
+                    "track-object",
+                    "Track Object...".to_owned(),
+                    Glyph::Axis,
+                    "",
+                    true,
+                ));
+            }
             rows.push(rule());
         }
         // One slot, two verbs: the sound is either on its picture or off it.
@@ -2424,6 +2443,13 @@ impl Studio {
                 Glyph::TextMark,
                 "",
                 self.clip_has_sound(clip),
+            ));
+            rows.push(action(
+                "remove-silence",
+                "Remove Silence...".to_owned(),
+                Glyph::Waveform,
+                "",
+                !locked && self.clip_has_sound(clip),
             ));
             rows.push(rule());
             // Voice isolation, both ways, one click each: ticked when it is
@@ -2921,6 +2947,28 @@ impl Studio {
                     checkable: false,
                     checked: false,
                 },
+                rule(),
+                row(
+                    "remove-silence",
+                    "Remove Silence...".to_owned(),
+                    Glyph::Waveform,
+                    "",
+                    selected > 0,
+                ),
+                row(
+                    "video-collage",
+                    "Video Collage...".to_owned(),
+                    Glyph::MaskRectangle,
+                    "",
+                    selected > 0,
+                ),
+                row(
+                    "track-object",
+                    "Track Object...".to_owned(),
+                    Glyph::Axis,
+                    "",
+                    selected > 0,
+                ),
                 rule(),
                 MenuItemData {
                     id: "snap".into(),

@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Concat contributors
+
+import { Theme } from "../theme/theme.slint";
+import { Glyph } from "../icons.slint";
+import { Button, Modal, Progress } from "../primitives/modal.slint";
+import { SegmentedControl } from "../primitives/segmented-control.slint";
+import { Select } from "../primitives/select.slint";
+import { Check } from "../inspector/controls.slint";
+
+export struct TrackerData {
+    open: bool,
+    has-preview: bool,
+    preview: image,
+    aspect: float,
+    box-x: float,
+    box-y: float,
+    box-w: float,
+    box-h: float,
+    direction: int,
+    maintain-offset: bool,
+    target-options: [string],
+    target-index: int,
+    running: bool,
+    progress: float,
+    status: string,
+}
+
+export component TrackerDialog inherits Modal {
+    in property <TrackerData> data;
+
+    callback roi-changed(x: float, y: float, w: float, h: float);
+    callback direction-changed(index: int);
+    callback target-changed(index: int);
+    callback maintain-offset-toggled(on: bool);
+    callback start();
+    callback dismissed();
+
+    open: root.data.open;
+    title: "Track Object (VitTrack AI)";
+    glyph: Glyph.axis;
+    glyph-tint: Theme.accent;
+    surface-width: 520px;
+
+    closed => { root.dismissed(); }
+
+    changed open => {
+        if (root.open) {
+            keys.focus();
+        }
+    }
+
+    property <bool> dragging: false;
+    property <float> drag-start-x: 0;
+    property <float> drag-start-y: 0;
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.dismissed();
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+
+            Text {
+                text: "Drag a box over the object at the playhead, pick what follows it, and click Start Tracking.";
+                color: Theme.fg-muted;
+                font-size: Theme.fs-sm;
+                wrap: word-wrap;
+            }
+
+            // Interactive frame preview with draggable tracking ROI box.
+            Rectangle {
+                height: 220px;
+                border-radius: Theme.r-sm;
+                border-width: 1px;
+                border-color: Theme.line;
+                background: #0d0e11;
+                clip: true;
+
+                property <float> safe-aspect: Math.max(0.4, Math.min(2.6, root.data.aspect));
+                property <length> fit-w: Math.min(self.width - 8px, (self.height - 8px) * self.safe-aspect);
+                property <length> fit-h: self.fit-w / self.safe-aspect;
+
+                stage := Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: parent.fit-w;
+                    height: parent.fit-h;
+                    background: #17191e;
+                    clip: true;
+
+                    if root.data.has-preview: Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: root.data.preview;
+                        image-fit: fill;
+                    }
+
+                    if !root.data.has-preview: Text {
+                        text: "Loading frame preview…";
+                        color: Theme.fg-dim;
+                        font-size: Theme.fs-sm;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    // Active tracking ROI rectangle
+                    roi-rect := Rectangle {
+                        x: root.data.box-x * stage.width;
+                        y: root.data.box-y * stage.height;
+                        width: Math.max(8px, root.data.box-w * stage.width);
+                        height: Math.max(8px, root.data.box-h * stage.height);
+                        border-width: 2px;
+                        border-color: Theme.accent;
+                        background: Theme.accent.with-alpha(0.18);
+
+                        // Center crosshair
+                        Rectangle {
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            width: 10px;
+                            height: 2px;
+                            background: Theme.accent;
+                        }
+                        Rectangle {
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            width: 2px;
+                            height: 10px;
+                            background: Theme.accent;
+                        }
+                    }
+
+                    TouchArea {
+                        enabled: !root.data.running;
+                        mouse-cursor: crosshair;
+
+                        pointer-event(event) => {
+                            let nx = Math.clamp(self.mouse-x / stage.width, 0.0, 1.0);
+                            let ny = Math.clamp(self.mouse-y / stage.height, 0.0, 1.0);
+                            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                                root.dragging = true;
+                                root.drag-start-x = nx;
+                                root.drag-start-y = ny;
+                                root.roi-changed(Math.clamp(nx - 0.04, 0.0, 0.92), Math.clamp(ny - 0.04, 0.0, 0.92), 0.08, 0.08);
+                            } else if (event.kind == PointerEventKind.move && root.dragging) {
+                                let x0 = Math.min(root.drag-start-x, nx);
+                                let y0 = Math.min(root.drag-start-y, ny);
+                                let w = Math.max(0.04, Math.abs(nx - root.drag-start-x));
+                                let h = Math.max(0.04, Math.abs(ny - root.drag-start-y));
+                                root.roi-changed(x0, y0, w, h);
+                            } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                                root.dragging = false;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Target clip selector
+            HorizontalLayout {
+                spacing: 10px;
+                Text {
+                    width: 82px;
+                    text: "Attach To";
+                    color: Theme.fg;
+                    font-size: Theme.fs;
+                    vertical-alignment: center;
+                }
+                Select {
+                    horizontal-stretch: 1;
+                    options: root.data.target-options;
+                    current: root.data.target-index;
+                    enabled: !root.data.running;
+                    changed(i) => { root.target-changed(i); }
+                }
+            }
+
+            // Direction + maintain offset
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text {
+                        width: 82px;
+                        text: "Direction";
+                        color: Theme.fg;
+                        font-size: Theme.fs;
+                        vertical-alignment: center;
+                    }
+                    SegmentedControl {
+                        width: 210px;
+                        options: ["Forward", "Backward", "Both"];
+                        current: root.data.direction;
+                        enabled: !root.data.running;
+                        changed(i) => { root.direction-changed(i); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: end;
+                    VerticalLayout {
+                        alignment: center;
+                        Check {
+                            checked: root.data.maintain-offset;
+                            enabled: !root.data.running;
+                            toggled(on) => { root.maintain-offset-toggled(on); }
+                        }
+                    }
+                    Text {
+                        text: "Keep offset";
+                        color: Theme.fg;
+                        font-size: Theme.fs-sm;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            if root.data.running: Progress {
+                height: 6px;
+                value: root.data.progress;
+                live: true;
+            }
+
+            Rectangle {
+                border-radius: Theme.r-sm;
+                border-width: 1px;
+                border-color: Theme.line;
+                background: Theme.well;
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    padding-top: 7px;
+                    padding-bottom: 7px;
+                    Text {
+                        text: root.data.status;
+                        color: Theme.fg-muted;
+                        font-size: Theme.fs-sm;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                Button {
+                    label: root.data.running ? "Cancel" : "Close";
+                    clicked => { root.dismissed(); }
+                }
+                Button {
+                    label: root.data.running ? "Tracking…" : "Start Tracking";
+                    glyph: Glyph.check;
+                    primary: true;
+                    enabled: !root.data.running;
+                    clicked => { root.start(); }
+                }
+            }
+        }
+    }
+}
